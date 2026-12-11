@@ -67,18 +67,43 @@ function showOff() {
   countEl.textContent = "";
 }
 
+function useDevice(d) {
+  device = d;
+  device.addEventListener("gattserverdisconnected", () => {
+    cmdChar = null;
+    setStatus("연결 끊김 · 다시 연결 중…");
+    setTimeout(() => openGatt().catch(() =>
+      setStatus("연결 끊김 · 버튼을 누르면 다시 연결합니다")), 1000);
+  });
+}
+
 async function connect() {
-  if (!navigator.bluetooth) throw new Error("이 브라우저는 블루투스를 지원하지 않습니다 (Bluefy에서 여세요)");
+  if (!navigator.bluetooth) throw new Error("이 브라우저는 블루투스를 지원하지 않습니다");
   if (!device) {
-    device = await navigator.bluetooth.requestDevice({
+    useDevice(await navigator.bluetooth.requestDevice({
       filters: [{ name: "LED-Timer" }],
       optionalServices: [SERVICE],
-    });
-    device.addEventListener("gattserverdisconnected", () => {
-      cmdChar = null;
-      setStatus("연결 끊김 · 버튼을 누르면 다시 연결합니다");
-    });
+    }));
   }
+  await openGatt();
+}
+
+// 페이지를 열 때: 전에 허용한 LED-Timer가 있으면 선택 창 없이 자동 연결
+async function autoConnect() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+  try {
+    const list = await navigator.bluetooth.getDevices();
+    const d = list.find(x => x.name === "LED-Timer");
+    if (!d) return;
+    useDevice(d);
+    setStatus("자동 연결 중…");
+    await openGatt();
+  } catch (e) {
+    setStatus("자동 연결 실패 · 버튼을 누르면 연결합니다");
+  }
+}
+
+async function openGatt() {
   setStatus("연결 중…");
   const server = await device.gatt.connect();
   const service = await server.getPrimaryService(SERVICE);
@@ -109,6 +134,8 @@ btn.addEventListener("click", async () => {
     btn.classList.remove("busy");
   }
 });
+
+autoConnect();
 </script>
 </body>
 </html>
